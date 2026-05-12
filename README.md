@@ -11,7 +11,9 @@ Upstream tool: [spider-rs/spider](https://github.com/spider-rs/spider) | Cloud A
 | `API-REFERENCE.md` | All 11 endpoints, every parameter, credit costs, Python SDK |
 | `SCRAPER-DIRECTORY.md` | 30,090 pre-built scrapers, Fetch API pattern, categories |
 | `TEST-FINDINGS.md` | Live test results — what works, what doesn't, real costs |
+| `SITE-COMPATIBILITY.md` | B2B site benchmarks — Apollo, LinkedIn, BBB, G2, Crunchbase, etc. |
 | `scripts/` | Production Python scripts for all endpoints |
+| `scripts/probe_tiers.py` | Auto-probe T4-T7 on any URL — stops at first passing tier |
 
 ## Quick Start
 
