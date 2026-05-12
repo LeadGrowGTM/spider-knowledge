@@ -19,7 +19,7 @@ Spider Cloud: 201,113 credits confirmed available
 | Clutch | T8 | SeleniumBase UC | 2.8MB | $0.00 | Full agency directory accessible |
 | D&B | T8 | SeleniumBase UC | 4.6MB | $0.00 | Full company directory accessible |
 | G2 | BLOCKED | DataDome — all tiers fail | — | — | Per-request reconnect + residential proxy needed |
-| Crunchbase | BLOCKED | Cloudflare — all tiers fail | — | — | Enterprise Cloudflare; impenetrable without logged-in cookies. Fetch API also 503 ("Could not discover scraper configuration") despite directory listing — aspirational, not live. |
+| Crunchbase | BLOCKED | Cloudflare — all 11 tiers fail | — | — | Full gauntlet tested 2026-05-12. T1 returns 70-140 chars (CF challenge). T2+proxies ERRORs (CF kills connection mid-stream). T3 unblocker returns 45 chars in 0.1s (bails instantly). Fetch API 503. Only path: logged-in cookie injection. |
 
 **Total cost: $0.00**
 
@@ -53,6 +53,26 @@ Initial test showed false 401s due to streaming parse bug (`.json()` on chunked 
 5. **Spider CLI installed** at `spider_cli 2.51.157` via `cargo`. Requires VS 2022 Build Tools (C++ workload) on Windows — one-time install.
 
 ---
+
+## Crunchbase Full Gauntlet (2026-05-12)
+
+Tested all 11 meaningful tier/proxy combos via `scripts/test_gauntlet.py`:
+
+| Tier | Status | Chars | Time | Detail |
+|------|--------|-------|------|--------|
+| T1 http | BLOCKED | 70 | 0.1s | Cloudflare challenge page |
+| T1 smart | BLOCKED | 140 | 0.2s | Cloudflare challenge page |
+| T2 chrome | BLOCKED | 140 | 0.1s | Cloudflare challenge page |
+| T2 chrome + stealth | ERROR | 0 | 77.8s | "Response ended prematurely" — CF kills connection |
+| T2 chrome + residential | ERROR | 0 | 107.2s | "Response ended prematurely" |
+| T2 chrome + ISP | ERROR | 0 | 78.6s | "Response ended prematurely" |
+| T2 chrome + mobile | ERROR | 0 | 120.1s | Timeout — CF kills before response |
+| T3 unblocker | BLOCKED | 45 | 1.1s | Returns instantly, not penetrating |
+| T3 unblocker + chrome | BLOCKED | 45 | 0.1s | Same |
+| T3 unblocker + residential | BLOCKED | 45 | 0.1s | Same |
+| T3 unblocker + ISP | BLOCKED | 45 | 0.1s | Same |
+
+**Verdict:** Crunchbase is impenetrable to Spider Cloud at all tiers. T2 proxy variants get connection-killed by Cloudflare mid-stream (not a Spider bug — the proxy IP is fingerprinted). T3 unblocker bails in 0.1s — likely recognizes the domain and gives up. BrightData BYOP not tested (no key configured).
 
 ## Waterfall Correction
 
