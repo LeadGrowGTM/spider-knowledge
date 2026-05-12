@@ -19,7 +19,7 @@ Spider Cloud: 201,113 credits confirmed available
 | Clutch | T8 | SeleniumBase UC | 2.8MB | $0.00 | Full agency directory accessible |
 | D&B | T8 | SeleniumBase UC | 4.6MB | $0.00 | Full company directory accessible |
 | G2 | BLOCKED | DataDome — all tiers fail | — | — | Per-request reconnect + residential proxy needed |
-| Crunchbase | BLOCKED | Cloudflare — all tiers fail | — | — | Enterprise Cloudflare; impenetrable without logged-in cookies |
+| Crunchbase | BLOCKED | Cloudflare — all tiers fail | — | — | Enterprise Cloudflare; impenetrable without logged-in cookies. Fetch API also 503 ("Could not discover scraper configuration") despite directory listing — aspirational, not live. |
 
 **Total cost: $0.00**
 
