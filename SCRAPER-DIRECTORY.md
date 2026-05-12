@@ -140,7 +140,7 @@ Directory API: 3 entries. Fetch API: confirmed working on github.com/trending (r
 | quotes.toscrape.com | / | blog | 0.83 | 11 | 0 |
 | httpbin.org | / | documentation | 0.72 | 9 | 0 |
 
-**Note:** The directory API (`/data/scraper-directory`) only shows 3 entries. The spider.cloud/scrapers page claims 30,090 — those are likely accessible via `/fetch/{domain}/{path}` but not indexed in the directory API yet. Test any domain you want to use: if `/fetch/domain/path` returns content, it works.
+**Note:** The directory API shows 3 entries. Spider's website claims 30,090 — but `/fetch/crunchbase.com/organization/stripe` returns 503 ("Could not discover scraper configuration"), so those domains are NOT accessible despite the marketing count. The Fetch API only works for domains Spider has actually pre-configured. Test before assuming a domain works.
 
 Full catalog: spider.cloud/scrapers (browser playground with test capability)
 
@@ -155,45 +155,20 @@ Have a pre-built scraper for this domain?
 
 ## LeadGrow Use Cases
 
-### G2 Product Reviews
+### Confirmed Working
+
 ```python
-# Extract company reviews from G2
-results = fetch_scraper("g2.com", "/products/hubspot-crm/reviews")
-# Returns: reviewer info, ratings, pros/cons, review text
+# GitHub Trending (validated_count: 6, confidence: 0.78)
+results = fetch_scraper("github.com", "/trending")
+results = fetch_scraper("github.com", "/trending/python")
+
+# Quotes (validation_count: 0 but works — simple site)
+results = fetch_scraper("quotes.toscrape.com", "/")
 ```
 
-### LinkedIn Company Page
-```python
-# Get company profile data
-results = fetch_scraper("linkedin.com", "/company/stripe/about")
-```
+### Unverified (likely 503 — test before using)
 
-### Job Postings (competitor hiring signals)
-```python
-# Indeed company jobs
-results = fetch_scraper("indeed.com", "/cmp/Stripe/jobs")
-
-# Greenhouse ATS
-results = fetch_scraper("greenhouse.io", "/company/stripe")
-```
-
-### Crunchbase Funding
-```python
-# Company funding data
-results = fetch_scraper("crunchbase.com", "/organization/stripe")
-```
-
-### Google Search
-```python
-# SaaS companies in a niche
-results = fetch_scraper("google.com", "/search?q=b2b+saas+cold+email+software")
-```
-
-### Product Hunt
-```python
-# New products in a category
-results = fetch_scraper("producthunt.com", "/topics/sales")
-```
+G2, LinkedIn, Crunchbase, Indeed, Greenhouse, Google Search, Product Hunt — all listed in Spider's marketing copy but return 503 on real accounts. Use standard scrape/unblocker tiers for these instead. See `SITE-COMPATIBILITY.md` for per-site tier recommendations.
 
 ## Error Handling
 
