@@ -12,7 +12,7 @@ Spider Cloud: 201,113 credits confirmed available
 |--------|--------------|----------|---------|-----------|-------|
 | Apollo | T1 | Spider CLI / plain HTTP | 541KB | $0.00 | Marketing shell — data behind auth |
 | LinkedIn Public | T1 | Spider CLI / plain HTTP | 476KB | $0.00 | SSR shell — data behind auth |
-| ZoomInfo | T8 | SeleniumBase UC | 9.7KB | $0.00 | Limited public data |
+| ZoomInfo | BLOCKED (Spider) / T8 (UC) | All 11 Spider tiers blocked (0 chars, 0.1s). SeleniumBase UC works. | 9.7KB | $0.00 | Limited public data via UC. Spider returns empty instantly — not even attempting. |
 | BBB | T8 | SeleniumBase UC | 241KB | $0.00 | Full directory accessible |
 | Owler | T8 | SeleniumBase UC | 259KB | $0.00 | Company profiles accessible |
 | RocketReach | T8 | SeleniumBase UC | 167KB | $0.00 | Profile pages accessible |

@@ -19,7 +19,6 @@ from dotenv import load_dotenv
 load_dotenv(r"C:\Users\mitch\Everything_CC\.env")
 
 KEY = os.getenv("SPIDER_API_KEY")
-BRIGHTDATA = os.getenv("BRIGHTDATA_UNBLOCKER_PROXY", "")
 BASE = "https://api.spider.cloud"
 HEADERS = {"Authorization": f"Bearer {KEY}", "Content-Type": "application/json"}
 
@@ -172,25 +171,6 @@ TIERS = [
     },
 ]
 
-# Add BrightData tier if key available
-if BRIGHTDATA:
-    TIERS.append({
-        "id": "T3-unblocker-brightdata",
-        "label": "Unblocker + BrightData ISP (BYOP)",
-        "endpoint": "/unblocker",
-        "params": {
-            "request": "chrome",
-            "render_js": True,
-            "stealth": True,
-            "proxy": "isp",
-            "remote_proxy": BRIGHTDATA,
-            "return_format": "markdown",
-            "readability": True,
-            "metadata": True,
-        },
-    })
-else:
-    print("NOTE: BRIGHTDATA_UNBLOCKER_PROXY not set — skipping BrightData tier\n")
 
 
 def parse_response(resp):
