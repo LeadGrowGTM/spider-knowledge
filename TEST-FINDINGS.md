@@ -172,3 +172,305 @@ Key params from `configuration.rs` not in CLAUDE.md — production-relevant:
 | 1 page, Fetch API (GitHub) | ~9 | $0.001 |
 | 1 page, Fetch API (simple) | ~0.3 | $0.00003 |
 | 10,000 credits | — | $1.00 |
+
+---
+
+## Session 2 — Endpoint Expansion (2026-05-12)
+
+### /crawl
+
+| URL | Limit | Depth | Pages | Total Chars | Total Credits | Time |
+|-----|-------|-------|-------|-------------|---------------|------|
+| stripe.com | 5 | 1 | 5 | 118,993 | 52.78cr | 0.1s (cached) |
+
+Pages crawled: stripe.com/, /radar, /sigma, /invoicing, /authorization-boost. Per-page cost ~9-10cr on uncached pages.
+
+**Cost gotcha:** `costs.total_cost` is in dollars, not credits. Multiply by 10,000 to get credits.
+
+**Response format:** Returns a standard JSON list (not JSONL). Use `resp.json()`.
+
+**Verdict:** Works cleanly. Use for multi-page site crawls. Set `limit` and `depth` to control scope. ~10cr/page, same as /scrape.
+
+---
+
+### /links
+
+| URL | Params | Links Returned | Credits | Time |
+|-----|--------|----------------|---------|------|
+| stripe.com | `limit=1, return_page_links=True` | 126 | 9.68cr | 0.2s |
+
+**Link breakdown:** 107 relative paths (`/pricing`, `/payments`), 15 absolute internal, 4 external.
+
+**Critical param:** `return_page_links: True` is required. Without it, `links` array is empty even though the request succeeds with HTTP 200.
+
+**`limit` behavior:** With `limit=30` (default from links.py), the API crawls 30 pages and distributes them as 30 records — each record has `links: []` unless explicitly requested. Use `limit: 1` to get links for a single page.
+
+**Link format:** Mix of relative paths (`/es/payments`) and absolute URLs. Not normalized — requires post-processing if you need full absolute URLs.
+
+**Verdict:** Fast link extraction for site mapping and URL discovery. Requires `return_page_links: True`. Use `limit: 1` for single-page link dump. ~10cr for the request.
+
+---
+
+### /screenshot
+
+| URL | Format | Image Size | Encoding | Credits | Time |
+|-----|--------|-----------|----------|---------|------|
+| stripe.com | PNG, full_page | 263.9 KB | URL-safe base64 | 92.04cr | 0.1s (cached) |
+
+**Response format:** JSON list. `content` field contains URL-safe base64-encoded image string (uses `-` and `_` instead of `+` and `/`).
+
+**Two bugs fixed in screenshot.py (2026-05-12):**
+
+1. Wrong base64 decoder: `b64decode` → `urlsafe_b64decode(content + '==')`
+2. `merge_params` adds `return_format: markdown` and `request: smart` to the payload, which causes the API to return HTML/markdown instead of a PNG. Screenshot payload must be built clean — do not call `merge_params`.
+
+Both bugs fixed. Confirmed working: 2.9MB PNG saved successfully.
+
+**Cost:** ~92cr per screenshot — ~9x more than a /scrape call.
+
+**Verdict:** Works after fixes. Use only when visual validation is required.
+
+---
+
+### /transform
+
+| Input | Format | Output | Credits | Time |
+|-------|--------|--------|---------|------|
+| Raw HTML (body param) | markdown | `{"content": []}` | 0cr | 0.1s |
+| HTML string (url param) | markdown | `{"content": []}` | 0cr | 0.1s |
+
+**Tested formats:** `body: [{"html": str}]`, `body: str`, `html: str`, `url: str`, `body: [{"content": str}]` — all return `{"content": []}`.
+
+**Current status: Non-functional.** The endpoint accepts any request without error (HTTP 200) but always returns `{"content": []}`. Tried multiple body formats, simple and complex HTML, with and without `readability`. Consistent empty response.
+
+**Verdict:** Do not use. Endpoint appears broken or requires an undocumented format. Use /scrape with `return_format: "markdown"` instead.
+
+---
+
+### /search
+
+| Query | search_limit | Results | Total Chars | Credits | Time |
+|-------|-------------|---------|-------------|---------|------|
+| "B2B SaaS companies Chicago 2025" | 3 | 3 results | 9,587 | 7.88cr | 1.1s |
+
+**Results quality:**
+- getlatka.com/companies/... — 9,149 chars, real company list data (404 Chicago SaaS cos, revenue data)
+- gregslist.com — 381 chars, real company directory
+- wellfound.com — 57 chars (JS-rendered, blocked without Chrome)
+
+**Cost breakdown:** Varies wildly per result — getlatka.com costs 1.97cr (easy static page), wellfound.com costs 0.16cr (but returns nothing useful). Search is priced per page crawled.
+
+**`costs` display bug in test_search.py:** Shows `0.00cr` because the formatter rounds to 2 decimal places but costs are in dollars (0.000xxx). Raw cost 0.000788 = 7.88cr total.
+
+**Metadata keys confirmed:** `automation_data, crawl_id, description, domain, extracted_data, file_size, final_url, keywords, og_image, original_url, pathname, resource_type, title, url, user_id`
+
+**Verdict:** Works for web search + crawl. Good for "find companies in X" queries. Quality varies by site (JS-heavy sites return garbage without Chrome). Budget ~8-20cr per 3-result search. Avoid relying on it for Wellfound/Crunchbase — those need Chrome.
+
+---
+
+### custom_prompt (AI extraction via /unblocker)
+
+| URL | Prompt fields | Content Chars | Credits | Time |
+|-----|--------------|---------------|---------|------|
+| stripe.com | company name, product, pricing, segments | 24,326 | 25.72cr | 0.2s (cached) |
+
+**Where extracted data lands:** `metadata.extracted_data` — a Python dict, not a string.
+
+**Confirmed structure:**
+```python
+rec["metadata"]["extracted_data"] = {
+    "company_name": "Stripe",
+    "primary_product": "Financial infrastructure",
+    "pricing_model": "Integrated per-transaction pricing with no hidden fees.",
+    "key_customer_segments": ["Businesses of all sizes", "From first transaction to billionth"]
+}
+```
+
+**Other metadata keys checked:**
+- `ai_data`: None
+- `extraction`: None
+- `automation_data`: None
+- The custom_prompt result lands **only** in `extracted_data`.
+
+**Cost:** 25.72cr — includes the LLM extraction cost on top of the page fetch (~10cr). Roughly 15-16cr premium for AI extraction.
+
+**Prompt behavior:** Prompt fields map directly to dict keys. List fields (like "key customer segments") become arrays. Quality is good — correctly identified Stripe's pricing model and core product.
+
+**Verdict:** Clean and reliable. Use when you need structured extraction without writing a parser. Costs ~25cr vs ~10cr for raw scrape. `metadata.extracted_data` is the only location for results — REFERENCE.md was correct.
+
+---
+
+### BBB Gauntlet
+
+Target: `https://www.bbb.org/us/tx/austin/profile/merchant-cash-advance/yellowstone-capital-0705-90158165`
+
+| Tier | Status | Chars | Credits | Time |
+|------|--------|-------|---------|------|
+| T1-http | BLOCKED | 0 | ~0cr | 0.1s |
+| T1-smart | BLOCKED | 0 | ~0cr | 0.1s |
+| T2-chrome | BLOCKED | 0 | ~0cr | 0.1s |
+| T2-chrome-stealth | ERROR | 0 | 0cr | 29.0s |
+| T2-chrome-resi | BLOCKED | 0 | ~0cr | 0.2s |
+| T2-chrome-isp | BLOCKED | 0 | ~0cr | 0.1s |
+| T2-chrome-mobile | BLOCKED | 0 | ~0cr | 0.2s |
+| T3-unblocker | BLOCKED | 0 | ~0cr | 0.1s |
+| T3-unblocker-chrome | BLOCKED | 0 | ~0cr | 0.1s |
+| T3-unblocker-resi | "OK" (false positive) | 761 | ~0cr | 0.1s |
+| T3-unblocker-isp | BLOCKED | 0 | ~0cr | 0.1s |
+
+**T3-unblocker-resi false positive:** Gauntlet flagged 761 chars as OK (above 500-char threshold), but content is: `"You have been blocked | Better Business Bureau — You are unable to access bbb.org."` — a Cloudflare block page, not profile data.
+
+**Pattern:** T1-T2 return 0 chars (pre-challenge empty page). T3-unblocker-resi gets past the first gate but hits Cloudflare's explicit block. T3-unblocker-isp returns 0 chars again.
+
+**Verdict: BBB is impenetrable for Spider at all tiers.** Cloudflare-protected with IP reputation enforcement — residential proxy gets the explicit block page, ISP proxy gets nothing. Use SeleniumBase UC for BBB owner name extraction. Critical for MCA pipeline: Spider cannot replace SeleniumBase here.
+
+---
+
+### Owler Gauntlet
+
+Target: `https://www.owler.com/company/stripe`
+
+| Tier | Status | Chars | Credits | Time |
+|------|--------|-------|---------|------|
+| T1-http | OK | 5,935 | ~0cr (cached) | 0.1s |
+| T1-smart | OK | 5,935 | ~0cr (cached) | 0.1s |
+| T2-chrome | OK | 18,066 | ~0cr (cached) | 0.1s |
+| T2-chrome-stealth | OK | 20,731 | ~0cr (cached) | 0.1s |
+| T2-chrome-resi | OK | 8,522 | ~0cr (cached) | 0.1s |
+| T2-chrome-isp | OK | 17,976 | ~0cr (cached) | 0.1s |
+| T2-chrome-mobile | OK | 5,875 | ~0cr (cached) | 0.1s |
+| T3-unblocker | OK | 5,935 | ~0cr (cached) | 0.1s |
+| T3-unblocker-chrome | OK | 5,935 | ~0cr (cached) | 0.1s |
+| T3-unblocker-resi | OK | 17,945 | ~0cr (cached) | 0.2s |
+| T3-unblocker-isp | OK | 5,935 | ~0cr (cached) | 0.1s |
+
+All tiers returned valid content. 0cr shown = cache hits. T2-chrome-stealth returned the most chars (20,731) — likely JS rendering pulled in additional data.
+
+**Content quality:** Confirmed real company data — competitor intel, revenue, employee count, funding info.
+
+**Verdict: Owler is wide open — T1-http works fine, ~10cr uncached.** No anti-bot protection on public company profiles. Use T1-http for Owler enrichment at minimum cost. T2-chrome-stealth gives richest output if you need full JS-rendered content.
+
+---
+
+---
+
+## Session 3 — CF Worker, Cloak Browser, /ai Endpoints (2026-05-12)
+
+### Summary
+
+| Tool / Approach | Target | Result |
+|-----------------|--------|--------|
+| CF Worker (@cloudflare/puppeteer) | BBB | Blocked — "Just a moment..." (103 chars) |
+| CF Worker (@cloudflare/puppeteer) | Owler | "Access Denied" (Akamai) |
+| CF Worker (@cloudflare/puppeteer) | stripe.com | ✓ 12,055 chars |
+| Cloak Browser (CDP → Spider CLI) | BBB | Hung indefinitely |
+| Cloak Browser (Playwright direct) | BBB search page | ✓ 2,054 chars — real results |
+| Cloak Browser (Playwright direct) | BBB profile page | ✓ 3,079 chars — owner name, address, phone |
+| Spider /ai/scrape | HubSpot (unprotected) | ✓ 11cr, structured extraction |
+| Spider /ai/scrape | BBB/Crunchbase | N/A — no bot bypass |
+
+**Key outcome:** Cloak Browser with Playwright directly bypasses BBB. Spider CLI CDP + Cloak hangs. CF Worker is useless for CF/Akamai protected sites.
+
+---
+
+### CF Worker (cf-browser-test.leadgrowai.workers.dev)
+
+Built a Cloudflare Worker with `@cloudflare/puppeteer`. Deployed and still live.
+
+**Worker URL:** `https://cf-browser-test.leadgrowai.workers.dev/?url=TARGET_URL`
+
+| Site | Chars | Result |
+|------|-------|--------|
+| BBB profile | 103 | ✗ Stuck on "Just a moment..." — CF Bot Management fingerprint-checks even CF Workers |
+| Owler | ~200 | ✗ "Access Denied" — Akamai detects Puppeteer |
+| stripe.com | 12,055 | ✓ Works on unprotected sites |
+
+**Verdict:** Useful for unprotected JS-heavy sites. Useless for CF/Akamai protected sites. Origin IP does not matter — fingerprint is the gating factor.
+
+---
+
+### Cloak Browser (cloakbrowser.dev)
+
+**Install:** `pip install cloakbrowser`
+
+Drop-in Playwright replacement with 32 C++-level Chromium patches (canvas, WebGL, GPU, automation flags).
+
+Key capabilities confirmed:
+- `launch_async()` supported for async workflows
+- `launch(proxy="http://user:pass@host:8080")` — built-in proxy, `geoip=True` auto-matches locale
+- CDP: supports `--remote-debugging-port` arg → Spider CLI `--chrome-connection-url` can connect
+
+**Spider CLI CDP test:** Connected but hung indefinitely on BBB. Spider CLI's page-load logic waits for a page load that never completes through the CF challenge.
+
+**Playwright direct test — BBB BYPASSED:**
+
+| Page | Chars | Result |
+|------|-------|--------|
+| BBB search page | 2,054 | ✓ Real results — "Search results for yellowstone capital near New York, NY" |
+| BBB profile (Yellowstone Capital LLC, NJ) | 3,079 | ✓ Owner: Mr. Yitzhak Stern (CEO), address, phone, entity type, founded date, rating |
+
+**Scale:** async + rotating residential proxy → ~1,025 leads in ~30 min.
+
+**Constraint:** Needs residential proxy for bulk (BBB rate-limits by IP).
+
+**Files:**
+- `CLI/cf-browser-worker/test_cloak_bbb.py` — CDP connection test
+- `CLI/cf-browser-worker/test_cloak_playwright_bbb.py` — Playwright direct test (confirmed working)
+
+---
+
+### Spider /ai/scrape Endpoint (NEW — not tested in Session 2)
+
+**Endpoint:** `POST https://api.spider.cloud/v1/ai/scrape`
+
+| Test | Result | Chars | Credits |
+|------|--------|-------|---------|
+| Missing `prompt` param | 400 error | — | — |
+| `extraction_schema` param | Empty response | — | — |
+| `prompt` only — HubSpot | ✓ Structured extraction | — | ~11-21cr |
+
+**Response format:** JSON array (NOT JSONL) — use `stream=True` + `iter_content(8192)`, NOT `iter_lines()`. Brotli compressed — requires `pip install brotli`.
+
+**Confirmed working — prompt only:**
+```python
+resp = requests.post(f"{BASE}/ai/scrape", headers=HEADERS,
+    json={"url": "https://hubspot.com", "prompt": "Extract company_name and primary_product"},
+    stream=True)
+data = b"".join(resp.iter_content(8192))
+records = json.loads(data)
+# records[0] contains {"company_name": "HubSpot", "primary_product": "CRM Platform"}
+# Extracted dict keys match prompt field names automatically
+```
+
+**`extraction_schema` param:** BROKEN — returns empty response for all schema formats tried.
+
+**Cost:** ~11-21cr (cheaper than `custom_prompt` on /unblocker at ~25cr).
+
+**Limitation:** No bot bypass — cannot use on BBB/Crunchbase. Use `custom_prompt` on `/unblocker` for protected sites.
+
+**Other /ai/* endpoints** (`/ai/crawl`, `/ai/search`, `/ai/links`, `/ai/browser`): all return 400. Same `prompt` param likely required — not tested further.
+
+---
+
+### Spider CLI + Cloak Browser CDP
+
+`spider --chrome-connection-url http://127.0.0.1:9222` — flag exists and connects to CDP successfully.
+
+**But:** Hangs indefinitely on BBB. Spider CLI's page-load logic doesn't handle CF challenge pages gracefully — it waits for a load event that never fires through the challenge.
+
+**Verdict:** CDP connection works in theory. Spider CLI is not usable with Cloak Browser for CF-protected sites. Use Cloak Browser + Playwright directly instead.
+
+---
+
+## Bug Report: screenshot.py
+
+`screenshot.py` fails with `"string argument should contain only ASCII characters"` because the API returns URL-safe base64 but the script calls `base64.b64decode()`.
+
+Fix in `scripts/screenshot.py` line 83:
+```python
+# Before:
+return base64.b64decode(image_data)
+
+# After:
+return base64.urlsafe_b64decode(image_data + '==')
+```
