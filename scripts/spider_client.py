@@ -182,6 +182,33 @@ async def fetch_pages_batch(
     return results
 
 
+def parse_spider_response(response) -> list:
+    """
+    Parse a Spider Cloud API streaming response.
+
+    Spider Cloud returns chunked JSONL (one JSON record per line), NOT a
+    standard JSON body. Calling .json() on the response is a latent bug
+    that produces JSONDecodeError or 'Response ended prematurely' errors.
+
+    Args:
+        response: A requests.Response object (must be fetched without stream=True
+                  for iter_lines() to work, or with stream=True — both are fine).
+
+    Returns:
+        List of parsed record dicts. Empty lines are skipped.
+    """
+    records = []
+    for line in response.iter_lines():
+        if not line:
+            continue
+        if isinstance(line, bytes):
+            line = line.decode("utf-8")
+        if not line.strip():
+            continue
+        records.append(json.loads(line))
+    return records
+
+
 def estimate_cost(num_urls: int, cost_per_page: float = 0.005) -> dict:
     """Estimate Spider API cost for a batch."""
     total = num_urls * cost_per_page

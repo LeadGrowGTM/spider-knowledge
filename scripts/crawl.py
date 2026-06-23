@@ -23,6 +23,7 @@ if sys.platform == "win32":
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
 from _config import ENDPOINTS, get_headers, merge_params, CRAWL_DEFAULTS
+from spider_client import parse_spider_response
 
 
 def crawl_site(
@@ -80,11 +81,12 @@ def crawl_site(
         ENDPOINTS["crawl"],
         headers=get_headers(),
         json=payload,
-        timeout=timeout
+        timeout=timeout,
+        stream=True,
     )
     response.raise_for_status()
 
-    return response.json()
+    return parse_spider_response(response)
 
 
 def url_to_filename(url: str) -> str:
