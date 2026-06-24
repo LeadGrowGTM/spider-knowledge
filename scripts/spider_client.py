@@ -9,6 +9,7 @@ import os
 import json
 import asyncio
 import logging
+import requests
 from typing import Optional
 from pathlib import Path
 
@@ -191,8 +192,8 @@ def parse_spider_response(response) -> list:
     that produces JSONDecodeError or 'Response ended prematurely' errors.
 
     Args:
-        response: A requests.Response object (must be fetched without stream=True
-                  for iter_lines() to work, or with stream=True — both are fine).
+        response: A requests.Response object (must be fetched with stream=True
+                  for iter_lines() to work).
 
     Returns:
         List of parsed record dicts. Empty lines are skipped.
