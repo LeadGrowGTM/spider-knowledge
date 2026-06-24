@@ -216,3 +216,113 @@ class TestConfigPresets:
         from _config import ENDPOINTS
         for name, url in ENDPOINTS.items():
             assert "api.spider.cloud" in url, f"Endpoint '{name}' does not point to api.spider.cloud: {url}"
+
+
+# =============================================================================
+# Issue #19: parse_spider_response() — JSONL streaming abstraction
+# =============================================================================
+
+class TestParseSpiderResponse:
+    """
+    parse_spider_response(response) must be the single entry point for
+    decoding Spider Cloud API responses.
+
+    Spider Cloud returns chunked JSONL, not standard JSON. Calling .json()
+    on the response object is a latent bug that surfaces as JSONDecodeError
+    or 'Response ended prematurely' on streaming endpoints.
+
+    The function must handle:
+      1. A mock response whose .iter_lines() yields JSONL records.
+      2. Multiple JSONL lines — returns a list of all parsed records.
+      3. Empty lines in the stream are skipped (chunked transfer padding).
+      4. A single-record JSONL response returns a list with one item.
+    """
+
+    def _make_response(self, lines: list) -> MagicMock:
+        """Build a mock requests.Response that streams the given byte lines."""
+        mock_resp = MagicMock()
+        mock_resp.iter_lines.return_value = iter(lines)
+        return mock_resp
+
+    def test_parse_spider_response_exists(self):
+        """parse_spider_response must be importable from spider_client."""
+        from spider_client import parse_spider_response  # noqa: F401
+
+    def test_single_jsonl_record_returns_list(self):
+        """A single JSONL line must return a list with one dict."""
+        from spider_client import parse_spider_response
+        record = {"url": "https://example.com", "content": "hello"}
+        resp = self._make_response([json.dumps(record).encode()])
+        result = parse_spider_response(resp)
+        assert isinstance(result, list)
+        assert len(result) == 1
+        assert result[0]["url"] == "https://example.com"
+
+    def test_multiple_jsonl_records_returns_all(self):
+        """Multiple JSONL lines (one record per line) must all be returned."""
+        from spider_client import parse_spider_response
+        records = [
+            {"url": "https://a.com", "content": "page a"},
+            {"url": "https://b.com", "content": "page b"},
+        ]
+        lines = [json.dumps(r).encode() for r in records]
+        resp = self._make_response(lines)
+        result = parse_spider_response(resp)
+        assert len(result) == 2
+        assert result[1]["url"] == "https://b.com"
+
+    def test_empty_lines_are_skipped(self):
+        """Empty / whitespace-only lines (chunked padding) must be ignored."""
+        from spider_client import parse_spider_response
+        record = {"url": "https://example.com", "content": "data"}
+        lines = [b"", b"  ", json.dumps(record).encode(), b""]
+        resp = self._make_response(lines)
+        result = parse_spider_response(resp)
+        assert len(result) == 1
+        assert result[0]["content"] == "data"
+
+    def test_does_not_call_response_json(self):
+        """parse_spider_response must NOT call response.json() — that breaks on JSONL."""
+        from spider_client import parse_spider_response
+        record = {"url": "https://example.com", "content": "x"}
+        resp = self._make_response([json.dumps(record).encode()])
+        parse_spider_response(resp)
+        resp.json.assert_not_called()
+
+    def test_scrape_py_uses_parse_spider_response(self):
+        """scrape.py scrape_url() must not call response.json() directly."""
+        import ast
+        src = (Path(__file__).parent.parent / "scripts" / "scrape.py").read_text()
+        tree = ast.parse(src)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute):
+                assert not (node.attr == "json" and isinstance(node.ctx, ast.Load) and
+                            isinstance(node.value, ast.Name) and node.value.id == "response"), \
+                    "scrape.py calls response.json() directly — use parse_spider_response() instead"
+
+    def test_crawl_py_uses_parse_spider_response(self):
+        """crawl.py crawl_site() must not call response.json() directly."""
+        import ast
+        src = (Path(__file__).parent.parent / "scripts" / "crawl.py").read_text()
+        tree = ast.parse(src)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute):
+                assert not (node.attr == "json" and isinstance(node.ctx, ast.Load) and
+                            isinstance(node.value, ast.Name) and node.value.id == "response"), \
+                    "crawl.py calls response.json() directly — use parse_spider_response() instead"
+
+    def test_batch_py_uses_parse_spider_response(self):
+        """batch.py scrape_single() must not call response.json() directly."""
+        import ast
+        src = (Path(__file__).parent.parent / "scripts" / "batch.py").read_text()
+        tree = ast.parse(src)
+        banned_receivers = {"response", "result"}
+        for node in ast.walk(tree):
+            if (isinstance(node, ast.Attribute) and
+                    node.attr == "json" and
+                    isinstance(node.ctx, ast.Load) and
+                    isinstance(node.value, ast.Name) and
+                    node.value.id in banned_receivers):
+                raise AssertionError(
+                    f"batch.py calls {node.value.id}.json() directly — use parse_spider_response() instead"
+                )

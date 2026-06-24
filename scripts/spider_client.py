@@ -9,6 +9,7 @@ import os
 import json
 import asyncio
 import logging
+import requests
 from typing import Optional
 from pathlib import Path
 
@@ -180,6 +181,33 @@ async def fetch_pages_batch(
     await asyncio.gather(*tasks)
 
     return results
+
+
+def parse_spider_response(response) -> list:
+    """
+    Parse a Spider Cloud API streaming response.
+
+    Spider Cloud returns chunked JSONL (one JSON record per line), NOT a
+    standard JSON body. Calling .json() on the response is a latent bug
+    that produces JSONDecodeError or 'Response ended prematurely' errors.
+
+    Args:
+        response: A requests.Response object (must be fetched with stream=True
+                  for iter_lines() to work).
+
+    Returns:
+        List of parsed record dicts. Empty lines are skipped.
+    """
+    records = []
+    for line in response.iter_lines():
+        if not line:
+            continue
+        if isinstance(line, bytes):
+            line = line.decode("utf-8")
+        if not line.strip():
+            continue
+        records.append(json.loads(line))
+    return records
 
 
 def estimate_cost(num_urls: int, cost_per_page: float = 0.005) -> dict:

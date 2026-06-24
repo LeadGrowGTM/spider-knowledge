@@ -22,6 +22,7 @@ if sys.platform == "win32":
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
 from _config import ENDPOINTS, get_headers, merge_params, DEFAULT_PARAMS
+from spider_client import parse_spider_response
 
 
 def scrape_url(
@@ -67,11 +68,12 @@ def scrape_url(
         ENDPOINTS["scrape"],
         headers=get_headers(),
         json=payload,
-        timeout=timeout
+        timeout=timeout,
+        stream=True,
     )
     response.raise_for_status()
 
-    return response.json()
+    return parse_spider_response(response)
 
 
 def main():

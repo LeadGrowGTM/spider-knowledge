@@ -25,6 +25,7 @@ if sys.platform == "win32":
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
 from _config import ENDPOINTS, get_headers, merge_params, DEFAULT_PARAMS
+from spider_client import parse_spider_response
 
 
 def scrape_single(url: str, timeout: int = 60) -> dict:
@@ -36,12 +37,13 @@ def scrape_single(url: str, timeout: int = 60) -> dict:
             ENDPOINTS["scrape"],
             headers=get_headers(),
             json=payload,
-            timeout=timeout
+            timeout=timeout,
+            stream=True,
         )
         response.raise_for_status()
-        result = response.json()
+        result = parse_spider_response(response)
 
-        if isinstance(result, list) and len(result) > 0:
+        if result:
             return {
                 "url": url,
                 "success": True,
@@ -52,8 +54,8 @@ def scrape_single(url: str, timeout: int = 60) -> dict:
         return {
             "url": url,
             "success": True,
-            "content": result.get("content", ""),
-            "costs": result.get("costs", {}),
+            "content": "",
+            "costs": {},
         }
 
     except Exception as e:
